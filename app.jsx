@@ -46,7 +46,7 @@ function App({ctx}){
 
     let alive=true;
 
-    sb.functions.invoke("asaas-assinaturas",{
+    sb.functions.invoke("mercadopago-assinaturas",{
       body:{
         action:"status",
         company_id:ctx.company.id
