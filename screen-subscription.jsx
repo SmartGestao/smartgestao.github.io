@@ -1,7 +1,4 @@
 
-// ARQUIVO: screen-subscription.jsx
-// Tela de assinatura SmartGestão — Mercado Pago
-
 async function subscriptionErrorMessage(ex) {
   try {
     const response = ex?.context;
@@ -22,6 +19,8 @@ async function subscriptionErrorMessage(ex) {
 
 function SubscriptionScreen({ ctx }) {
   const [status, setStatus] = useState(null);
+  const [provider, setProvider] = useState(null);
+  const [nextDueDate, setNextDueDate] = useState(null);
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(true);
   const [exempt, setExempt] = useState(false);
@@ -29,6 +28,8 @@ function SubscriptionScreen({ ctx }) {
   const [processing, setProcessing] = useState(false);
 
   const carregar = async () => {
+    if (!ctx.company?.id) return;
+
     setErro("");
     setLoading(true);
 
@@ -46,9 +47,9 @@ function SubscriptionScreen({ ctx }) {
       if (error) throw error;
 
       setExempt(data?.exempt === true);
-      setStatus(
-        data?.has_subscription ? data.status : "none"
-      );
+      setStatus(data?.has_subscription ? data.status : "none");
+      setProvider(data?.provider || null);
+      setNextDueDate(data?.next_due_date || null);
 
       if (data?.plan_interval) {
         setPlan(data.plan_interval);
@@ -70,7 +71,9 @@ function SubscriptionScreen({ ctx }) {
   }, []);
 
   const contratar = async (planInterval) => {
-    if (processing) return;
+    if (processing || loading || exempt || status === "active") {
+      return;
+    }
 
     setErro("");
     setProcessing(true);
@@ -97,13 +100,17 @@ function SubscriptionScreen({ ctx }) {
 
       if (data?.active) {
         setStatus("active");
-        setErro(data.message || "Esta empresa já possui uma assinatura ativa.");
+        setErro(
+          data.message ||
+          "Esta empresa já possui uma assinatura ativa."
+        );
         return;
       }
 
       if (!data?.success || !data?.checkout_url) {
         throw new Error(
-          data?.error || "O Mercado Pago não retornou o link de pagamento."
+          data?.error ||
+          "O Mercado Pago não retornou o link de pagamento."
         );
       }
 
@@ -122,6 +129,16 @@ function SubscriptionScreen({ ctx }) {
     past_due: "Pagamento em atraso",
     cancelled: "Assinatura cancelada",
     inactive: "Inativa"
+  };
+
+  const formatDate = (date) => {
+    if (!date) return null;
+
+    const parsed = new Date(`${date}T00:00:00`);
+
+    if (Number.isNaN(parsed.getTime())) return null;
+
+    return parsed.toLocaleDateString("pt-BR");
   };
 
   if (!ctx.real) {
@@ -178,6 +195,7 @@ function SubscriptionScreen({ ctx }) {
               type="button"
               className="card"
               onClick={() => setPlan("monthly")}
+              disabled={loading || processing || status === "active"}
               style={{
                 textAlign: "left",
                 cursor: "pointer",
@@ -212,6 +230,7 @@ function SubscriptionScreen({ ctx }) {
               type="button"
               className="card"
               onClick={() => setPlan("yearly")}
+              disabled={loading || processing || status === "active"}
               style={{
                 textAlign: "left",
                 cursor: "pointer",
@@ -312,6 +331,24 @@ function SubscriptionScreen({ ctx }) {
               </b>
             </p>
 
+            {provider && (
+              <p className="mut">
+                Provedor: {
+                  provider === "mercadopago"
+                    ? "Mercado Pago"
+                    : provider === "asaas"
+                    ? "Asaas"
+                    : provider
+                }
+              </p>
+            )}
+
+            {nextDueDate && (
+              <p className="mut">
+                Próximo vencimento: {formatDate(nextDueDate)}
+              </p>
+            )}
+
             {status === "active" && (
               <p className="ok">
                 Sua assinatura está ativa.
@@ -320,7 +357,7 @@ function SubscriptionScreen({ ctx }) {
 
             {status === "pending" && (
               <p className="mut">
-                Existe uma contratação aguardando conclusão do pagamento.
+                Existe uma contratação aguardando conclusão.
                 Selecione o mesmo plano para continuar o checkout.
               </p>
             )}
@@ -334,6 +371,12 @@ function SubscriptionScreen({ ctx }) {
             {status === "cancelled" && (
               <p className="mut">
                 Esta assinatura foi cancelada.
+              </p>
+            )}
+
+            {status === "none" && (
+              <p className="mut">
+                Nenhuma assinatura foi encontrada para esta empresa.
               </p>
             )}
           </>
